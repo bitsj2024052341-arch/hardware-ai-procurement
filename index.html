@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hardware AI Procurement Agent</title>
+  <meta name="description" content="AI-powered hardware procurement assistant with real-time web search and RAG pipeline. Search, compare, and procure GPUs, servers, and components." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    /* ══════════════════════════════════════════════════════════════
+       RESET & CSS VARIABLES
+       ══════════════════════════════════════════════════════════ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-primary:     #06080f;
+      --bg-secondary:   #0d1120;
+      --bg-card:        rgba(13, 17, 32, 0.72);
+      --bg-glass:       rgba(255, 255, 255, 0.035);
+      --bg-glass-hover: rgba(255, 255, 255, 0.06);
+      --border-glass:   rgba(255, 255, 255, 0.07);
+      --border-accent:  rgba(99, 102, 241, 0.45);
+      --text-primary:   #eef2ff;
+      --text-secondary: #94a3b8;
+      --text-muted:     #525f7f;
+      --accent:         #818cf8;
+      --accent-bright:  #a5b4fc;
+      --accent-glow:    rgba(129, 140, 248, 0.2);
+      --accent-deep:    #6366f1;
+      --cyan:           #22d3ee;
+      --cyan-dim:       rgba(34, 211, 238, 0.12);
+      --success:        #34d399;
+      --success-dim:    rgba(52, 211, 153, 0.12);
+      --warning:        #fbbf24;
+      --warning-dim:    rgba(251, 191, 36, 0.12);
+      --error:          #fb7185;
+      --error-dim:      rgba(251, 113, 133, 0.12);
+      --gradient-brand: linear-gradient(135deg, #6366f1 0%, #8b5cf6 40%, #c084fc 100%);
+      --gradient-input: linear-gradient(135deg, rgba(99,102,241,0.15) 0%, rgba(139,92,246,0.08) 100%);
+      --gradient-user:  linear-gradient(135deg, #6366f1 0%, #8b5cf6 60%, #a78bfa 100%);
+      --font-sans:      'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono:      'JetBrains Mono', 'Fira Code', monospace;
+      --radius-xl:      20px;
+      --radius-lg:      16px;
+      --radius-md:      12px;
+      --radius-sm:      8px;
+      --radius-xs:      6px;
+      --shadow-lg:      0 20px 60px rgba(0, 0, 0, 0.5);
+      --shadow-glow:    0 0 40px rgba(99, 102, 241, 0.15);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+      line-height: 1.6;
+    }
+
+    /* ══════════════════════════════════════════════════════════════
+       ANIMATED BACKGROUND
+       ══════════════════════════════════════════════════════════ */
+    .bg-mesh {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background:
+        radial-gradient(ellipse 70% 50% at 15% 5%, rgba(99, 102, 241, 0.1), transparent 70%),
+        radial-gradient(ellipse 50% 40% at 85% 85%, rgba(139, 92, 246, 0.08), transparent 70%),
+        radial-gradient(ellipse 60% 50% at 50% 50%, rgba(34, 211, 238, 0.03), transparent 70%);
+    }
+
+    .bg-grid {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.25;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.018) 1px, transparent 1px);
+      background-size: 64px 64px;
+    }
+
+    /* Floating orbs */
+    .bg-orb {
+      position: fixed; z-index: 0; pointer-events: none;
+      border-radius: 50%;
+      filter: blur(80px);
+      animation: float-orb 20s ease-in-out infinite;
+    }
+    .bg-orb-1 { width: 400px; height: 400px; top: -100px; left: -100px; background: rgba(99,102,241,0.08); }
+    .bg-orb-2 { width: 300px; height: 300px; bottom: -50px; right: -80px; background: rgba(139,92,246,0.06); animation-delay: -7s; }
+    .bg-orb-3 { width: 200px; height: 200px; top: 40%; left: 60%; background: rgba(34,211,238,0.04); animation-delay: -13s; }
+
+    @keyframes float-orb {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      33% { transform: translate(30px, -20px) scale(1.05); }
+      66% { transform: translate(-20px, 15px) scale(0.95); }
+    }
+
+    /* ══════════════════════════════════════════════════════════════
+       LAYOUT
+       ══════════════════════════════════════════════════════════ */
+    .app {
+      position: relative; z-index: 1;
+      display: flex; flex-direction: column;
+      min-height: 100vh;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* ══════════════════════════════════════════════════════════════
+       HEADER
+       ══════════════════════════════════════════════════════════ */
+    header {
+      text-align: center;
+      padding: 44px 0 20px;
+      flex-shrink: 0;
+    }
+
+    .logo-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 5px 14px;
+      background: var(--bg-glass);
+      border: 1px solid var(--border-glass);
+      border-radius: 100px;
+      font-size: 11px; font-weight: 600;
+      color: var(--accent-bright);
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+      backdrop-filter: blur(16px);
+    }
+
+    .logo-badge .dot {
+      width: 6px; height: 6px;
+      background: var(--success);
+      border-radius: 50%;
+      box-shadow: 0 0 6px var(--success);
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; box-shadow: 0 0 6px var(--success); }
+      50% { opacity: 0.6; box-shadow: 0 0 12px var(--success), 0 0 4px var(--success); }
+    }
+
+    h1 {
+      font-size: 2.1rem; font-weight: 800;
+      background: var(--gradient-brand);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1.15;
+      margin-bottom: 8px;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      max-width: 440px;
+      margin: 0 auto;
+    }
+
+    /* ══════════════════════════════════════════════════════════════
+       CHAT AREA
+       ══════════════════════════════════════════════════════════ */
+    .chat-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 0 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .chat-area::-webkit-scrollbar { width: 3px; }
+    .chat-area::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
+
+    /* ── Empty state ──────────────────────────────────── */
+    .empty-state {
+      flex: 1;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 16px;
+      padding: 36px 0;
+    }
+
+    .empty-icon {
+      width: 68px; height: 68px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, rgba(99,102,241,0.12), rgba(139,92,246,0.08));
+      border: 1px solid rgba(99,102,241,0.15);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 30px;
+      box-shadow: 0 8px 32px rgba(99,102,241,0.1);
+    }
+
+    .empty-state h2 {
+      font-size: 1.05rem; font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .empty-state p {
+      font-size: 0.82rem; color: var(--text-muted);
+      max-width: 360px; text-align: center;
+      line-height: 1.65;
+    }
+
+    .suggestion-chips {
+      display: flex; flex-wrap: wrap; gap: 8px;
+      justify-content: center; margin-top: 6px;
+    }
+
+    .chip {
+      padding: 8px 16px;
+      background: var(--bg-glass);
+      border: 1px solid var(--border-glass);
+      border-radius: 100px;
+      font-size: 12.5px; color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      font-family: var(--font-sans);
+      font-weight: 500;
+    }
+
+    .chip:hover {
+      background: rgba(99, 102, 241, 0.1);
+      border-color: var(--border-accent);
+      color: var(--accent-bright);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 16px rgba(99,102,241,0.15);
+    }
+
+    /* ══════════════════════════════════════════════════════════════
+       MESSAGE BLOCKS
+       ══════════════════════════════════════════════════════════ */
+    .message-block { animation: fadeSlideUp 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── User message ─────────────────────────────────── */
+    .user-msg { display: flex; justify-content: flex-end; }
+
+    .user-msg .bubble {
+      max-width: 72%;
+      padding: 14px 20px;
+      background: var(--gradient-user);
+      border-radius: var(--radius-lg) var(--radius-xs) var(--radius-lg) var(--radius-lg);
+      font-size: 0.92rem; font-weight: 500;
+      color: #fff;
+      box-shadow: 0 4px 20px rgba(99, 102, 241, 0.25), 0 1px 3px rgba(0,0,0,0.2);
+      line-height: 1.55;
+    }
+
+    /* ── Agent message ────────────────────────────────── */
+    .agent-msg {
+      display: flex; flex-direction: column; gap: 14px;
+    }
+
+    .agent-label {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 11px; font-weight: 700;
+      color: var(--accent); text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .agent-label .avatar {
+      width: 24px; height: 24px;
+      border-radius: 8px;
+      background: var(--gradient-brand);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px;
+      box-shadow: 0 2px 8px rgba(99,102,241,0.3);
+    }
+
+    /* ══════════════════════════════════════════════════════════════
+       PIPELINE STEPS
+       ══════════════════════════════════════════════════════════ */
+    .pipeline {
+      background: var(--bg-card);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      backdrop-filter: blur(20px);
+      box-shadow: var(--shadow-lg);
+    }
+
+    .pipeline-title {
+      font-size: 10px; font-weight: 700;
+      color: var(--text-muted); text-transform: uppercase;
+      letter-spacing: 1.2px; margin-bottom: 14px;
+      display: flex; align-items: center; gap: 10px;
+    }
+
+    .pipeline-title .line { flex: 1; height: 1px; background: var(--border-glass); }
+
+    .step {
+      display: flex; align-items: flex-start; gap: 14px;
+      padding: 10px 0;
+      position: relative;
+    }
+
+    .step + .step { border-top: 1px solid rgba(255,255,255,0.03); }
+
+    .step-icon {
+      width: 32px; height: 32px; flex-shrink: 0;
+      border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.05);
+      transition: all 0.4s ease;
+    }
+
+    .step.active .step-icon {
+      background: var(--accent-glow);
+      border-color: var(--border-accent);
+      animation: icon-glow 1.8s ease-in-out infinite;
+    }
+
+    .step.done .step-icon {
+      background: var(--success-dim);
+      border-color: rgba(52, 211, 153, 0.25);
+    }
+
+    .step.error .step-icon {
+      background: var(--error-dim);
+      border-color: rgba(251, 113, 133, 0.25);
+    }
+
+    @keyframes icon-glow {
+      0%, 100% { box-shadow: 0 0 0 0 var(--accent-glow); }
+      50% { box-shadow: 0 0 0 8px rgba(129, 140, 248, 0); }
+    }
+
+    .step-body { flex: 1; min-width: 0; }
+
+    .step-name {
+      font-size: 0.85rem; font-weight: 600;
+      color: var(--text-secondary);
+      transition: color 0.3s;
+    }
+
+    .step.active .step-name { color: var(--accent-bright); }
+    .step.done .step-name   { color: var(--success); }
+    .step.error .step-name  { color: var(--error); }
+
+    .step-detail {
+      font-size: 0.75rem; color: var(--text-muted);
+      margin-top: 2px; font-family: var(--font-mono);
+    }
+
+    .step-time {
+      font-size: 10px; color: var(--text-muted);
+      font-family: var(--font-mono);
+      flex-shrink: 0; margin-top: 4px;
+    }
+
+    .spinner {
+      display: inline-block; width: 14px; height: 14px;
+      border: 2px solid rgba(129, 140, 248, 0.2);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.65s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ══════════════════════════════════════════════════════════════
+       ANSWER CARD
+       ══════════════════════════════════════════════════════════ */
+    .answer-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      backdrop-filter: blur(20px);
+      animation: fadeSlideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+      box-shadow: var(--shadow-lg);
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Subtle top gradient accent */
+    .answer-card::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0;
+      height: 2px;
+      background: var(--gradient-brand);
+      opacity: 0.6;
+    }
+
+    .answer-card .answer-header {
+      display: flex; align-items: center; gap: 8px;
+      margin-bottom: 14px;
+      font-size: 11px; font-weight: 700;
+      color: var(--accent); text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .answer-text {
+      font-size: 0.92rem;
+      line-height: 1.8;
+      color: var(--text-primary);
+      white-space: pre-wrap;
+    }
+
+    .answer-text p { margin-bottom: 10px; }
+    .answer-text strong { color: var(--accent-bright); font-weight: 600; }
+    .answer-text em { color: var(--text-secondary); font-style: italic; }
+
+    .answer-text code {
+      background: rgba(255,255,255,0.05);
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 0.83em;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+
+    /* ══════════════════════════════════════════════════════════════
+       SOURCES
+       ══════════════════════════════════════════════════════════ */
+    .sources-section {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-glass);
+    }
+
+    .sources-title {
+      font-size: 10px; font-weight: 700;
+      color: var(--text-muted); text-transform: uppercase;
+      letter-spacing: 1.2px; margin-bottom: 10px;
+    }
+
+    .source-list { display: flex; flex-direction: column; gap: 5px; }
+
+    .source-link {
+      display: flex; align-items: center; gap: 8px;
+      padding: 7px 12px;
+      background: rgba(255,255,255,0.02);
+      border: 1px solid rgba(255,255,255,0.04);
+      border-radius: var(--radius-xs);
+      color: var(--accent-bright);
+      text-decoration: none;
+      font-size: 0.78rem;
+      font-family: var(--font-mono);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      transition: all 0.25s ease;
+    }
+
+    .source-link:hover {
+      background: rgba(99, 102, 241, 0.08);
+      border-color: var(--border-accent);
+      transform: translateX(3px);
+    }
+
+    .source-link .favicon {
+      width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0;
+    }
+
+    /* ══════════════════════════════════════════════════════════════
+       METRICS BAR
+       ══════════════════════════════════════════════════════════ */
+    .metrics {
+      display: flex; gap: 18px; flex-wrap: wrap;
+      margin-top: 14px; padding-top: 12px;
+      border-top: 1px solid var(--border-glass);
+    }
+
+    .metric {
+      display: flex; align-items: center; gap: 5px;
+      font-size: 11px; color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    .metric .val { color: var(--text-secondary); font-weight: 600; }
+
+    /* ══════════════════════════════════════════════════════════════
+       INPUT BAR
+       ══════════════════════════════════════════════════════════ */
+    .input-area {
+      flex-shrink: 0;
+      padding: 14px 0 24px;
+      position: sticky; bottom: 0;
+    }
+
+    .input-wrapper {
+      position: relative;
+      background: linear-gradient(135deg, rgba(13,17,32,0.9), rgba(13,17,32,0.95));
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-lg);
+      backdrop-filter: blur(24px);
+      transition: border-color 0.3s, box-shadow 0.3s;
+      display: flex; align-items: flex-end;
+      padding: 5px;
+      box-shadow: 0 -8px 32px rgba(0,0,0,0.3);
+    }
+
+    .input-wrapper:focus-within {
+      border-color: var(--border-accent);
+      box-shadow:
+        0 0 0 3px var(--accent-glow),
+        0 -8px 32px rgba(0,0,0,0.3),
+        var(--shadow-glow);
+    }
+
+    #prompt-input {
+      flex: 1;
+      background: none; border: none; outline: none;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.92rem;
+      padding: 12px 14px;
+      resize: none;
+      min-height: 46px;
+      max-height: 140px;
+      line-height: 1.5;
+    }
+
+    #prompt-input::placeholder { color: var(--text-muted); }
+
+    #send-btn {
+      width: 42px; height: 42px; flex-shrink: 0;
+      border-radius: var(--radius-md);
+      background: var(--gradient-brand);
+      border: none; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-size: 16px;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 2px 12px rgba(99, 102, 241, 0.35);
+    }
+
+    #send-btn:hover:not(:disabled) {
+      transform: scale(1.06);
+      box-shadow: 0 4px 24px rgba(99, 102, 241, 0.5);
+    }
+
+    #send-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    #send-btn:disabled {
+      opacity: 0.35; cursor: not-allowed; transform: none;
+    }
+
+    .input-hint {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 8px 0;
+      font-size: 10px; color: var(--text-muted);
+    }
+
+    .input-hint kbd {
+      padding: 1px 5px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 3px;
+      font-family: var(--font-mono);
+      font-size: 9px;
+    }
+
+    /* ══════════════════════════════════════════════════════════════
+       MEMORY BADGE & CONTROLS  — conversation memory UI
+       ══════════════════════════════════════════════════════════ */
+    .memory-bar {
+      display: flex; align-items: center; justify-content: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .memory-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 12px;
+      background: rgba(139, 92, 246, 0.1);
+      border: 1px solid rgba(139, 92, 246, 0.2);
+      border-radius: 100px;
+      font-size: 11px; font-weight: 600;
+      color: #c4b5fd;
+      letter-spacing: 0.3px;
+      backdrop-filter: blur(12px);
+      transition: all 0.3s ease;
+    }
+
+    .memory-badge.has-memory {
+      background: rgba(139, 92, 246, 0.15);
+      border-color: rgba(139, 92, 246, 0.35);
+      box-shadow: 0 0 12px rgba(139, 92, 246, 0.1);
+    }
+
+    .memory-badge .mem-count {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: #a78bfa;
+    }
+
+    .clear-memory-btn {
+      padding: 4px 10px;
+      background: rgba(251, 113, 133, 0.08);
+      border: 1px solid rgba(251, 113, 133, 0.15);
+      border-radius: 100px;
+      font-size: 10px; font-weight: 600;
+      color: var(--error);
+      cursor: pointer;
+      font-family: var(--font-sans);
+      letter-spacing: 0.3px;
+      transition: all 0.25s ease;
+      opacity: 0.7;
+    }
+
+    .clear-memory-btn:hover {
+      background: rgba(251, 113, 133, 0.15);
+      border-color: rgba(251, 113, 133, 0.3);
+      opacity: 1;
+      transform: scale(1.02);
+    }
+
+    /* ══════════════════════════════════════════════════════════════
+       ERROR TOAST
+       ══════════════════════════════════════════════════════════ */
+    .error-toast {
+      padding: 14px 18px;
+      background: var(--error-dim);
+      border: 1px solid rgba(251, 113, 133, 0.2);
+      border-radius: var(--radius-md);
+      color: var(--error);
+      font-size: 0.83rem;
+      animation: fadeSlideUp 0.3s ease;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    /* ══════════════════════════════════════════════════════════════
+       RESPONSIVE
+       ══════════════════════════════════════════════════════════ */
+    @media (max-width: 640px) {
+      .app { padding: 0 12px; }
+      h1 { font-size: 1.5rem; }
+      header { padding: 28px 0 14px; }
+      .user-msg .bubble { max-width: 88%; font-size: 0.87rem; }
+      .suggestion-chips { gap: 6px; }
+      .chip { font-size: 11.5px; padding: 6px 12px; }
+      .answer-card { padding: 18px; }
+      .pipeline { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-mesh"></div>
+  <div class="bg-grid"></div>
+  <div class="bg-orb bg-orb-1"></div>
+  <div class="bg-orb bg-orb-2"></div>
+  <div class="bg-orb bg-orb-3"></div>
+
+  <div class="app">
+    <header>
+      <div class="logo-badge"><span class="dot"></span> RAG Agent Online</div>
+      <h1>Hardware AI Procurement</h1>
+      <p>Search the web, build knowledge, and get AI-powered answers — all in one prompt.</p>
+      <!-- MEMORY: indicator badge + clear button -->
+      <div class="memory-bar">
+        <div class="memory-badge" id="memoryBadge">🧠 Memory: <span class="mem-count" id="memCount">0</span> msgs</div>
+        <button class="clear-memory-btn" id="clearMemoryBtn" onclick="clearMemory()" title="Clear conversation memory">✕ Clear</button>
+      </div>
+    </header>
+
+    <div class="chat-area" id="chatArea">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon">🔍</div>
+        <h2>What do you want to know?</h2>
+        <p>Ask any question about hardware procurement. I'll search the web, analyze the results, and generate an answer with sources.</p>
+        <div class="suggestion-chips">
+          <button class="chip" id="chip-gpu" onclick="useSuggestion(this)">Best GPUs for deep learning 2025</button>
+          <button class="chip" id="chip-h100" onclick="useSuggestion(this)">NVIDIA H100 vs A100 pricing</button>
+          <button class="chip" id="chip-cool" onclick="useSuggestion(this)">Server rack cooling solutions</button>
+          <button class="chip" id="chip-cpu" onclick="useSuggestion(this)">AMD EPYC vs Intel Xeon</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <div class="input-wrapper">
+        <textarea id="prompt-input" placeholder="Ask about hardware, GPUs, servers, procurement…" rows="1"></textarea>
+        <button id="send-btn" onclick="handleSend()" title="Send query">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </div>
+      <div class="input-hint">
+        <span>Powered by Ollama · llama3.2 · Firecrawl</span>
+        <span><kbd>Enter</kbd> to send · <kbd>Shift+Enter</kbd> new line</span>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ══════════════════════════════════════════════════════════════════════════════
+   Hardware AI Procurement Agent — Frontend Logic
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const API       = '';           // same origin
+const chatArea  = document.getElementById('chatArea');
+const emptyState = document.getElementById('emptyState');
+const input     = document.getElementById('prompt-input');
+const sendBtn   = document.getElementById('send-btn');
+
+// MEMORY: DOM refs for memory indicator
+const memoryBadge    = document.getElementById('memoryBadge');
+const memCountEl     = document.getElementById('memCount');
+const clearMemoryBtn = document.getElementById('clearMemoryBtn');
+
+let isProcessing = false;
+let lastTopic    = '';          // MEMORY: track last topic for follow-up questions
+
+// ── Auto-resize textarea ─────────────────────────────────────────────────────
+input.addEventListener('input', () => {
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 140) + 'px';
+});
+
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    handleSend();
+  }
+});
+
+function useSuggestion(el) {
+  input.value = el.textContent;
+  input.focus();
+  handleSend();
+}
+
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  MAIN SEND HANDLER
+// ══════════════════════════════════════════════════════════════════════════════
+
+async function handleSend() {
+  const text = input.value.trim();
+  if (!text || isProcessing) return;
+
+  isProcessing = true;
+  sendBtn.disabled = true;
+
+  // Hide empty state
+  if (emptyState) emptyState.remove();
+
+  // Add user message
+  appendUserMessage(text);
+  input.value = '';
+  input.style.height = 'auto';
+
+  // Create pipeline block
+  const { block, steps, answerSlot } = createAgentBlock();
+  scrollToBottom();
+
+  try {
+    // Step 1: Searching web (activate immediately)
+    activateStep(steps[0]);
+
+    // MEMORY: build request — omit topic on follow-ups to reuse last searched topic
+    const payload = {
+      question: text,
+      limit: 5,
+      top_k: 5,
+    };
+    // Always set topic (use the question itself as topic for new searches)
+    payload.topic = text;
+
+    const res = await fetch(`${API}/search-and-ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || `HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    const totalMs = data.duration_ms || 0;
+
+    // Animate through the pipeline steps
+    completeStep(steps[0], `Found ${data.pages_indexed} pages`);
+    steps[0].querySelector('.step-time').textContent = formatMs(totalMs * 0.3);
+
+    activateStep(steps[1]);
+    await sleep(350);
+    completeStep(steps[1], `${data.chunks_added} chunks indexed`);
+    steps[1].querySelector('.step-time').textContent = formatMs(totalMs * 0.2);
+
+    activateStep(steps[2]);
+    await sleep(300);
+    completeStep(steps[2], `Top ${data.chunks?.length || 0} chunks retrieved`);
+    steps[2].querySelector('.step-time').textContent = formatMs(totalMs * 0.1);
+
+    activateStep(steps[3]);
+    await sleep(250);
+    completeStep(steps[3], 'via llama3.2');
+    steps[3].querySelector('.step-time').textContent = formatMs(totalMs * 0.4);
+
+    // Render the answer card
+    renderAnswer(answerSlot, data);
+
+    // MEMORY: remember the topic for follow-ups and update badge
+    if (data.topic) lastTopic = data.topic;
+    updateMemoryBadge(data.memory_messages || 0);
+
+  } catch (err) {
+    // Mark the currently active step as failed
+    const activeStep = block.querySelector('.step.active');
+    if (activeStep) {
+      activeStep.classList.remove('active');
+      activeStep.classList.add('error');
+      activeStep.querySelector('.step-icon').textContent = '✗';
+      activeStep.querySelector('.step-name').textContent += ' — failed';
+    }
+    answerSlot.innerHTML = `<div class="error-toast">⚠ ${escapeHtml(err.message)}</div>`;
+  }
+
+  isProcessing = false;
+  sendBtn.disabled = false;
+  input.focus();
+  scrollToBottom();
+}
+
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  UI BUILDERS
+// ══════════════════════════════════════════════════════════════════════════════
+
+function appendUserMessage(text) {
+  const div = document.createElement('div');
+  div.className = 'message-block user-msg';
+  div.innerHTML = `<div class="bubble">${escapeHtml(text)}</div>`;
+  chatArea.appendChild(div);
+}
+
+
+function createAgentBlock() {
+  const block = document.createElement('div');
+  block.className = 'message-block agent-msg';
+
+  const stepsData = [
+    { icon: '🌐', name: 'Searching the web',  detail: 'Crawling with Firecrawl…' },
+    { icon: '📦', name: 'Indexing content',    detail: 'Chunking & embedding…' },
+    { icon: '🎯', name: 'Retrieving context',  detail: 'Vector similarity search…' },
+    { icon: '🤖', name: 'Generating answer',   detail: 'Ollama · llama3.2…' },
+  ];
+
+  const ts = Date.now();
+  let pipelineHTML = `
+    <div class="agent-label">
+      <span class="avatar">⚡</span> Agent Pipeline
+    </div>
+    <div class="pipeline">
+      <div class="pipeline-title">Processing <span class="line"></span></div>`;
+
+  stepsData.forEach((s, i) => {
+    pipelineHTML += `
+      <div class="step" id="step-${ts}-${i}">
+        <div class="step-icon">${s.icon}</div>
+        <div class="step-body">
+          <div class="step-name">${s.name}</div>
+          <div class="step-detail">${s.detail}</div>
+        </div>
+        <div class="step-time">—</div>
+      </div>`;
+  });
+
+  pipelineHTML += `</div><div class="answer-slot"></div>`;
+  block.innerHTML = pipelineHTML;
+  chatArea.appendChild(block);
+
+  return {
+    block,
+    steps: block.querySelectorAll('.step'),
+    answerSlot: block.querySelector('.answer-slot'),
+  };
+}
+
+
+function activateStep(stepEl) {
+  stepEl.classList.add('active');
+  const icon = stepEl.querySelector('.step-icon');
+  icon.dataset.orig = icon.textContent;
+  icon.innerHTML = '<span class="spinner"></span>';
+  scrollToBottom();
+}
+
+
+function completeStep(stepEl, detail) {
+  stepEl.classList.remove('active');
+  stepEl.classList.add('done');
+  stepEl.querySelector('.step-icon').textContent = '✓';
+  if (detail) stepEl.querySelector('.step-detail').textContent = detail;
+}
+
+
+function renderAnswer(slot, data) {
+  const sourcesHTML = (data.sources || []).map(url => {
+    let hostname = '';
+    try { hostname = new URL(url).hostname; } catch { hostname = url; }
+    const path = (() => { try { return new URL(url).pathname.slice(0, 48); } catch { return ''; } })();
+    return `
+      <a class="source-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">
+        <img class="favicon" src="https://www.google.com/s2/favicons?domain=${hostname}&sz=32" alt="" />
+        ${escapeHtml(hostname + path)}
+      </a>`;
+  }).join('');
+
+  slot.innerHTML = `
+    <div class="answer-card">
+      <div class="answer-header">✦ Answer</div>
+      <div class="answer-text">${formatAnswer(data.answer || 'No answer generated.')}</div>
+      ${sourcesHTML ? `
+        <div class="sources-section">
+          <div class="sources-title">Sources (${data.sources.length})</div>
+          <div class="source-list">${sourcesHTML}</div>
+        </div>` : ''}
+      <div class="metrics">
+        <div class="metric">⏱ <span class="val">${(data.duration_ms / 1000).toFixed(1)}s</span> total</div>
+        <div class="metric">📄 <span class="val">${data.pages_indexed}</span> pages</div>
+        <div class="metric">🧩 <span class="val">${data.chunks_added}</span> chunks</div>
+        <div class="metric">🧠 <span class="val">${data.memory_messages || 0}</span> in memory</div>
+      </div>
+    </div>`;
+}
+
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  HELPERS
+// ══════════════════════════════════════════════════════════════════════════════
+
+function escapeHtml(str) {
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+function formatAnswer(text) {
+  return text
+    .replace(/\n\n/g, '</p><p>')
+    .replace(/\n/g, '<br>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/`(.+?)`/g, '<code>$1</code>');
+}
+
+function formatMs(ms) {
+  return ms > 1000 ? (ms / 1000).toFixed(1) + 's' : Math.round(ms) + 'ms';
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function scrollToBottom() {
+  requestAnimationFrame(() => {
+    chatArea.scrollTop = chatArea.scrollHeight;
+  });
+}
+
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  MEMORY: badge update + clear function
+// ══════════════════════════════════════════════════════════════════════════════
+
+function updateMemoryBadge(count) {
+  memCountEl.textContent = count;
+  if (count > 0) {
+    memoryBadge.classList.add('has-memory');
+    clearMemoryBtn.style.display = '';
+  } else {
+    memoryBadge.classList.remove('has-memory');
+    clearMemoryBtn.style.display = 'none';
+  }
+}
+
+async function clearMemory() {
+  try {
+    await fetch(`${API}/clear-history`, { method: 'DELETE' });
+    lastTopic = '';
+    updateMemoryBadge(0);
+  } catch (e) {
+    console.error('Failed to clear memory:', e);
+  }
+}
+
+// MEMORY: poll current memory count on page load
+async function loadMemoryCount() {
+  try {
+    const r = await fetch(`${API}/history`);
+    if (r.ok) {
+      const data = await r.json();
+      updateMemoryBadge(data.count || 0);
+      if (data.last_topic) lastTopic = data.last_topic;
+    }
+  } catch { /* server may not be running yet */ }
+}
+loadMemoryCount();
+</script>
+</body>
+</html>
